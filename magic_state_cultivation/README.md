@@ -74,8 +74,8 @@ run in this repo are roughly:
 |--------------|-------:|-----------------:|
 | d=3 T-gate   |     13 | 1.3 × 10⁸        |
 | d=3 S-proxy  |     13 | 1.3 × 10⁸        |
-| d=5 T-gate   |     21 | 9.6 × 10¹⁰       |
-| d=5 S-proxy  |     18 | 2.8 × 10¹¹       |
+| d=5 T-gate   |     21 | 133,603,000,000  |
+| d=5 S-proxy  |     18 | 372,924,000,000  |
 
 Results are saved as per-stratum JSON checkpoints in
 `results/inject_cultivate/`. The script automatically resumes from

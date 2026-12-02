@@ -12,6 +12,13 @@ import numpy as np
 from scipy.stats import binom
 
 
+# Minimum fault count for an accepted logical error in each I+C circuit.
+MIN_FAULT_K = {
+    ("t_gate", 3): 2, ("s_proxy", 3): 3,
+    ("t_gate", 5): 3, ("s_proxy", 5): 4,
+}
+
+
 def binomial_pmf(N_sites: int, p: float, max_k: int) -> np.ndarray:
     """Compute the fault-count PMF P(K=k) for k=0..max_k.
 
@@ -40,6 +47,7 @@ class StratumResult:
         "k",
         "total_shots",
         "passed_shots",
+        "n_errors",
         "sum_U",
         "sum_U_sq",
     )
@@ -76,6 +84,7 @@ class StratumResult:
         self.k = k
         self.total_shots = total_shots
         self.passed_shots = passed_shots
+        self.n_errors = n_errors
 
         if n_errors is not None:
             self.sum_U = float(n_errors)
@@ -128,6 +137,7 @@ class StratumResult:
 def ratio_estimate(
     P_K: np.ndarray,
     strata: list[StratumResult],
+    min_fault_k: int = 0,
 ) -> tuple[float, float]:
     """Compute the stratified ratio estimate with Delta Method error bars.
 
@@ -138,6 +148,9 @@ def ratio_estimate(
     Args:
         P_K: 1D array of PMF weights P(K=k).
         strata: List of StratumResult objects (one per sampled k).
+        min_fault_k: Binary logical errors are impossible below this fault
+            count. At and above it, use the Jeffreys posterior variance of
+            the per-attempt error probability in the delta method.
 
     Returns:
         (estimate, std_error): The ratio estimate and its 1-sigma error bar.
@@ -150,6 +163,10 @@ def ratio_estimate(
 
     for sr in strata:
         k = sr.k
+        if k < min_fault_k and sr.n_errors:
+            raise ValueError(
+                f"{sr.n_errors} logical errors at k={k} below min_fault_k={min_fault_k}"
+            )
         if k >= len(P_K):
             continue
         w = P_K[k]
@@ -161,7 +178,13 @@ def ratio_estimate(
 
         w2_over_N = w**2 / sr.total_shots
         var_S_global += w2_over_N * sr.var_S
-        var_U_global += w2_over_N * sr.var_U
+        if sr.n_errors is None:
+            var_U_global += w2_over_N * sr.var_U  # Continuous survivor metric.
+        elif k >= min_fault_k:
+            n = sr.total_shots
+            a = sr.n_errors + 0.5
+            b = n - sr.n_errors + 0.5
+            var_U_global += w**2 * (a / (n + 1)) * (b / (n + 1)) / (n + 2)
         cov_SU_global += w2_over_N * sr.cov_SU
 
     if mu_S == 0:

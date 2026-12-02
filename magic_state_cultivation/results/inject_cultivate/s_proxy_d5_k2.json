@@ -1,1 +1,9 @@
-{"circuit": "s_proxy", "dcolor": 5, "k": 2, "total_shots": 10000, "passed_shots": 2118, "logical_errors": 0, "seconds": 0.1789642670000262}
+{
+  "circuit": "s_proxy",
+  "dcolor": 5,
+  "k": 2,
+  "total_shots": 1000000,
+  "passed_shots": 207846,
+  "logical_errors": 0,
+  "seconds": 4.8
+}
