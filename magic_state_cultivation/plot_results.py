@@ -23,6 +23,7 @@ import numpy as np
 import sinter
 
 from lib.importance_sampling import (
+    MIN_FAULT_K,
     StratumResult,
     binomial_pmf,
     ratio_estimate,
@@ -38,6 +39,10 @@ NOISE_LEVELS_IC_D3 = [0.0005, 0.001, 0.002, 0.003, 0.005, 0.007, 0.01]
 NOISE_LEVELS_IC_D5 = [0.0005, 0.0007, 0.001, 0.0015, 0.002]
 
 N_SITES_IC = {3: 518, 5: 3564}
+
+# Sinter requires integer TaskStats. Store IC effective counts in 1/32-event
+# units. The IC likelihood and posterior below use the corresponding scale.
+_IC_COUNT_SCALE = 32
 
 # SOFT Table III (Li et al., arXiv:2512.23037): d=5 T-gate inject+cultivate.
 # Each entry: (noise, total_shots, preserved_shots, error_rate).
@@ -177,7 +182,9 @@ def _ic_strata_to_taskstats(
         if coverage < MIN_PMF_COVERAGE:
             continue
 
-        est, std_err = ratio_estimate(P_K, strata)
+        est, std_err = ratio_estimate(
+            P_K, strata, min_fault_k=MIN_FAULT_K[circuit_label, dcolor]
+        )
         surv = survival_rate(P_K, strata)
 
         if surv <= 0:
@@ -191,18 +198,18 @@ def _ic_strata_to_taskstats(
         # matches our ratio estimate exactly.
         if est > 0 and std_err > 0:
             effective_n = max(est * (1 - est) / (std_err ** 2), 1.0)
-            errors = max(1, int(round(est * effective_n)))
+            errors = max(1, int(round(_IC_COUNT_SCALE * est * effective_n)))
             effective_kept = int(round(errors / est))
         elif est > 0:
             # std_err == 0 (single stratum or degenerate): use raw counts
             total_errors = sum(int(sr.sum_U) for sr in strata)
-            errors = max(1, total_errors)
+            errors = _IC_COUNT_SCALE * max(1, total_errors)
             effective_kept = int(round(errors / est))
         else:
             # Zero error rate: show as upper bound (0 errors)
             total_passed = sum(sr.passed_shots for sr in strata)
             errors = 0
-            effective_kept = max(1, total_passed)
+            effective_kept = _IC_COUNT_SCALE * max(1, total_passed)
 
         effective_shots = int(round(effective_kept / surv)) if surv > 0 else effective_kept
         discards = effective_shots - effective_kept
@@ -250,23 +257,25 @@ def _compute_ic_ratio(
     for p in shared_ps:
         t = t_by_p[p]
         s = s_by_p[p]
-        t_kept = t.shots - t.discards
-        s_kept = s.shots - s.discards
+        t_kept = (t.shots - t.discards) / _IC_COUNT_SCALE
+        s_kept = (s.shots - s.discards) / _IC_COUNT_SCALE
+        t_errors = t.errors / _IC_COUNT_SCALE
+        s_errors = s.errors / _IC_COUNT_SCALE
         if t_kept < 10 or s_kept < 10:
             continue
         samples_t = rng.beta(
-            t.errors + 0.5, t_kept - t.errors + 0.5, size=N_BOOTSTRAP,
+            t_errors + 0.5, t_kept - t_errors + 0.5, size=N_BOOTSTRAP,
         )
         samples_s = rng.beta(
-            s.errors + 0.5, s_kept - s.errors + 0.5, size=N_BOOTSTRAP,
+            s_errors + 0.5, s_kept - s_errors + 0.5, size=N_BOOTSTRAP,
         )
         ratio = samples_t / samples_s
-        xs_apk.append((t.shots + 1) / (t_kept + 2))
+        xs_apk.append((t.shots / _IC_COUNT_SCALE + 1) / (t_kept + 2))
         medians.append(float(np.median(ratio)))
         lo, hi = np.percentile(ratio, [2.5, 97.5])
         lows.append(float(lo))
         highs.append(float(hi))
-        err_mins.append(min(t.errors, s.errors))
+        err_mins.append(min(t_errors, s_errors))
         ps_out.append(p)
 
     if not xs_apk:
@@ -363,7 +372,7 @@ def _plot_ic_single(
     _GATE_LABEL = {"T": "T-Gate", "S": "S-Proxy"}
 
     def _x_func(stat):
-        return (stat.shots + 1) / (stat.shots - stat.discards + 2)
+        return (stat.shots + _IC_COUNT_SCALE) / (stat.shots - stat.discards + 2 * _IC_COUNT_SCALE)
 
     sinter.plot_error_rate(
         ax=ax_top,
@@ -381,7 +390,8 @@ def _plot_ic_single(
                 group_stats[0].json_metadata["gate"],
             ),
         },
-        highlight_max_likelihood_factor=1000,
+        # Scaling both counts multiplies the log likelihood ratio by the scale.
+        highlight_max_likelihood_factor=1000.0 ** _IC_COUNT_SCALE,
     )
 
     # Overlay SOFT reference points on the d=5 T-gate curve.
@@ -411,7 +421,7 @@ def _plot_ic_single(
             continue
         kept = max(1, anchor_stat.shots - anchor_stat.discards)
         x_a = _x_func(anchor_stat)
-        y_a = (anchor_stat.errors + 0.5) / (kept + 1)
+        y_a = (anchor_stat.errors + 0.5 * _IC_COUNT_SCALE) / (kept + _IC_COUNT_SCALE)
         ax_top.annotate(
             f"p={p}",
             xy=(x_a, y_a),

@@ -57,6 +57,7 @@ from convert_s_to_t import (
     make_d5_inject_cultivate,
 )
 from lib.importance_sampling import (
+    MIN_FAULT_K,
     StratumResult,
     binomial_pmf,
     ratio_estimate,
@@ -95,8 +96,8 @@ D3_TIERS = {
 
 D5_TIERS = {
     "t_gate": [
-        (0, 2, 10_000),
-        (3, 3, 2_000_000_000),
+        (0, 2, 1_000_000),
+        (3, 3, 40_000_000_000),
         (4, 4, 18_000_000_000),
         (5, 5, 32_000_000_000),
         (6, 6, 13_000_000_000),
@@ -107,8 +108,9 @@ D5_TIERS = {
         (15, 20, 100_000_000),
     ],
     "s_proxy": [
-        (0, 4, 10_000),
-        (5, 5, 4_000_000_000),
+        (0, 3, 1_000_000),
+        (4, 4, 40_000_000_000),
+        (5, 5, 60_000_000_000),
         (6, 6, 92_000_000_000),
         (7, 7, 124_000_000_000),
         (8, 8, 26_000_000_000),
@@ -432,7 +434,9 @@ def analyze_results(
                     )
                     continue
 
-                est, err = ratio_estimate(P_K, strata)
+                est, err = ratio_estimate(
+                    P_K, strata, min_fault_k=MIN_FAULT_K[circuit_label, dcolor]
+                )
                 surv = survival_rate(P_K, strata)
                 sweep.append({
                     "p": p,

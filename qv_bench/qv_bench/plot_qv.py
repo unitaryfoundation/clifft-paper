@@ -27,11 +27,11 @@ import rsmf  # noqa: E402
 _PROJECT_ROOT: Path = Path(__file__).resolve().parents[1]
 
 _SIM_STYLE: dict[str, dict[str, object]] = {
-    "clifft": {"color": "C0", "marker": "o", "ls": "-", "label": "Clifft"},
-    "qiskit": {"color": "C1", "marker": "s", "ls": "--", "label": "Qiskit-Aer"},
-    "qulacs": {"color": "C2", "marker": "^", "ls": "-.", "label": "Qulacs"},
-    "qsim": {"color": "C3", "marker": "D", "ls": ":", "label": "Qsim"},
-    "qrack": {"color": "C4", "marker": "P", "ls": (0, (3, 1, 1, 1)), "label": "Qrack"},
+    "clifft": {"color": "C0", "marker": "o", "ls": "-", "label": "Clifft (complex128)"},
+    "qiskit": {"color": "C1", "marker": "s", "ls": "--", "label": "Qiskit-Aer (complex128)"},
+    "qulacs": {"color": "C2", "marker": "^", "ls": "-.", "label": "Qulacs (complex128)"},
+    "qsim": {"color": "C3", "marker": "D", "ls": ":", "label": "qsim (complex64)"},
+    "qrack": {"color": "C4", "marker": "P", "ls": (0, (3, 1, 1, 1)), "label": "Qrack (complex64)"},
 }
 
 
